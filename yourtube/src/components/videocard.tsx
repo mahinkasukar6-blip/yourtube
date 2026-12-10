@@ -9,10 +9,18 @@ const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 export default function VideoCard({ video }: any) {
-  const videoPath = video?.filepath?.replace(/\\/g, "/");
-  const videoUrl = videoPath
-    ? `${BACKEND_URL}/${videoPath.split("/").map(encodeURIComponent).join("/")}`
-    : "";
+  const videoPath = video?.filepath?.replace(/\\/g, "/").trim() || "";
+
+  // Support both Cloudinary URLs and local backend video paths
+  const videoUrl = !videoPath
+    ? ""
+    : /^https?:\/\//i.test(videoPath)
+      ? videoPath
+      : `${BACKEND_URL}/${videoPath
+          .replace(/^\/+/, "")
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`;
 
   return (
     <Link href={`/watch/${video?._id}`} className="group">
@@ -39,9 +47,11 @@ export default function VideoCard({ video }: any) {
             <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600">
               {video?.videotitle}
             </h3>
+
             <p className="text-sm text-gray-600">
               {video?.videochanel}
             </p>
+
             <p className="text-sm text-gray-600">
               {video?.views?.toLocaleString() || 0} views •{" "}
               {video?.createdAt

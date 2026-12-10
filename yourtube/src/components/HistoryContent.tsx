@@ -15,6 +15,9 @@ import {
 import axiosInstance from "@/lib/axiosinstance";
 import { useUser } from "@/lib/AuthContext";
 
+const BACKEND_URL =
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
 export default function HistoryContent() {
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,12 +85,20 @@ export default function HistoryContent() {
         const video = item.videoid;
         if (!video) return null;
 
+        const videoPath = video.filepath?.replace(/\\/g, "/").trim() || "";
+
+        const videoUrl = !videoPath
+          ? ""
+          : /^https?:\/\//i.test(videoPath)
+            ? videoPath
+            : `${BACKEND_URL}/${videoPath.replace(/^\/+/, "")}`;
+
         return (
           <div key={item._id} className="flex gap-4 group">
             <Link href={`/watch/${video._id}`} className="flex-shrink-0">
               <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
                 <video
-                  src={`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000"}/${video.filepath}`}
+                  src={videoUrl}
                   className="w-full h-full object-cover"
                   preload="metadata"
                 />
@@ -100,10 +111,13 @@ export default function HistoryContent() {
                   {video.videotitle}
                 </h3>
               </Link>
+
               <p className="text-sm text-gray-600">{video.videochanel}</p>
+
               <p className="text-sm text-gray-600">
                 {video.views?.toLocaleString() || 0} views
               </p>
+
               <p className="text-xs text-gray-500 mt-1">
                 Watched {formatDistanceToNow(new Date(item.createdAt))} ago
               </p>
@@ -115,6 +129,7 @@ export default function HistoryContent() {
                   <MoreVertical className="w-4 h-4" />
                 </Button>
               </DropdownMenuTrigger>
+
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => removeFromHistory(item._id)}>
                   <X className="w-4 h-4 mr-2" />

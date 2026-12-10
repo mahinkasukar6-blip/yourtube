@@ -24,3 +24,5 @@ Thumbs.db
 
 **/uploads/
 yourtube/public/video/
+yourtube/firebase-base64.txt
+server/zego_server_assistant/

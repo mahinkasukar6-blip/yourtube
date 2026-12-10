@@ -1,4 +1,4 @@
-
+import { v2 as cloudinary } from "cloudinary";
 import subscriptionPlans from "../config/subscriptionPlans.js";
 import path from "path";
 import fs from "fs";
@@ -8,6 +8,7 @@ import DownloadHistory from "../Modals/DownloadHistory.js";
 // ==========================================
 // UPLOAD VIDEO
 // ==========================================
+
 export const uploadvideo = async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
@@ -15,14 +16,21 @@ export const uploadvideo = async (req, res) => {
     });
   }
 
+  let cloudinaryResult = null;
+
   try {
+    cloudinaryResult = await cloudinary.uploader.upload(req.file.path, {
+      resource_type: "video",
+      folder: "yourtube",
+    });
+
     const file = new video({
       videotitle: req.body.videotitle,
       description: req.body.description || "",
       filename: req.file.originalname,
-      filepath: req.file.path.replace(/\\/g, "/"),
+      filepath: cloudinaryResult.secure_url,
       filetype: req.file.mimetype,
-      filesize: req.file.size,
+      filesize: cloudinaryResult.bytes,
       videochanel: req.body.videochanel,
       uploader: req.authUser._id,
     });
@@ -33,13 +41,32 @@ export const uploadvideo = async (req, res) => {
       message: "File uploaded successfully",
     });
   } catch (error) {
-    console.error("Upload error:", error);
+    console.error("Cloudinary upload error:", error);
+
+    if (cloudinaryResult?.public_id) {
+      try {
+        await cloudinary.uploader.destroy(cloudinaryResult.public_id, {
+          resource_type: "video",
+        });
+      } catch (cleanupError) {
+        console.error("Cloudinary cleanup error:", cleanupError);
+      }
+    }
 
     return res.status(500).json({
-      message: "Something went wrong",
+      message: "Video upload failed",
     });
+  } finally {
+    try {
+      await fs.promises.unlink(req.file.path);
+    } catch (cleanupError) {
+      if (cleanupError.code !== "ENOENT") {
+        console.error("Temporary file cleanup error:", cleanupError);
+      }
+    }
   }
 };
+
 
 // ==========================================
 // GET ALL VIDEOS WITH UPLOADER DETAILS
