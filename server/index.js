@@ -22,6 +22,7 @@ const { generateToken04 } = zegoAssistant;
 
 const app = express();
 
+
 // Server configuration
 const PORT = process.env.PORT || 5000;
 const DBURL = process.env.DB_URL;
