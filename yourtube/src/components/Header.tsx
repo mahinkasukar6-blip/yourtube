@@ -1,6 +1,6 @@
 
-import { Bell, Mic, Search, User, VideoIcon, Menu } from "lucide-react";
-import React, { useState } from "react";
+import { Mic, Search, User, VideoIcon, Menu } from "lucide-react";
+import React, { useRef, useState } from "react";
 import { Button } from "./ui/button";
 import Link from "next/link";
 import { Input } from "./ui/input";
@@ -20,6 +20,26 @@ interface HeaderProps {
   onMenuClick: () => void;
 }
 
+interface VoiceRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: {
+    results: ArrayLike<ArrayLike<{ transcript: string }>>;
+  }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type VoiceRecognitionConstructor = new () => VoiceRecognition;
+
+type VoiceRecognitionWindow = Window & {
+  SpeechRecognition?: VoiceRecognitionConstructor;
+  webkitSpeechRecognition?: VoiceRecognitionConstructor;
+};
+
 const Header = ({ onMenuClick }: HeaderProps) => {
   const userContext: any = useUser();
   const user = userContext.user;
@@ -28,9 +48,12 @@ const Header = ({ onMenuClick }: HeaderProps) => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isdialogeopen, setisdialogeopen] = useState(false);
+  const [isListening, setIsListening] = useState(false);
 
+  const recognitionRef = useRef<VoiceRecognition | null>(null);
   const router = useRouter();
 
+  // Normal search
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
@@ -39,8 +62,77 @@ const Header = ({ onMenuClick }: HeaderProps) => {
     }
   };
 
+  // Voice search
+  const handleVoiceSearch = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const speechWindow = window as VoiceRecognitionWindow;
+
+    const SpeechRecognition =
+      speechWindow.SpeechRecognition ||
+      speechWindow.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      alert(
+        "Voice search is not supported in this browser. Please use Chrome or Edge."
+      );
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+
+      recognition.lang = "en-IN";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim();
+
+        if (transcript) {
+          setSearchQuery(transcript);
+          router.push(`/search?q=${encodeURIComponent(transcript)}`);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        setIsListening(false);
+        recognitionRef.current = null;
+
+        if (event.error === "not-allowed") {
+          alert(
+            "Microphone permission denied. Please allow microphone access in your browser."
+          );
+        } else if (event.error !== "no-speech") {
+          alert("Voice search failed. Please try again.");
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch (error) {
+      console.error("Voice search error:", error);
+      setIsListening(false);
+      recognitionRef.current = null;
+      alert("Unable to start voice search. Please try again.");
+    }
+  };
+
+  // Start a video meeting
   const handleMeet = () => {
-    const roomID = "youtube-" + Math.random().toString(36).slice(2, 10);
+    const roomID =
+      "youtube-" + Math.random().toString(36).slice(2, 10);
+
     router.push(`/meeting?roomID=${roomID}`);
   };
 
@@ -97,40 +189,40 @@ const Header = ({ onMenuClick }: HeaderProps) => {
           type="button"
           variant="ghost"
           size="icon"
-          className="rounded-full shrink-0"
-          aria-label="Voice search"
-          title="Voice search"
+          className={`rounded-full shrink-0 ${
+            isListening ? "bg-red-100 text-red-600" : ""
+          }`}
+          aria-label={isListening ? "Stop voice search" : "Voice search"}
+          aria-pressed={isListening}
+          title={isListening ? "Listening..." : "Voice search"}
+          onClick={handleVoiceSearch}
         >
           <Mic className="w-5 h-5" />
         </Button>
       </form>
 
-      {/* Meeting, notifications and profile */}
+      {/* Meeting and profile */}
       <div className="flex items-center gap-1 shrink-0 ml-auto order-2 sm:order-3">
         {user ? (
           <>
+            {/* Video meeting */}
             <Button
               variant="ghost"
               size="icon"
               title="Create a video meeting"
+              aria-label="Create a video meeting"
               onClick={handleMeet}
             >
               <VideoIcon className="w-6 h-6" />
             </Button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Notifications"
-            >
-              <Bell className="w-6 h-6" />
-            </Button>
-
+            {/* Profile menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   className="relative h-8 w-8 rounded-full"
+                  aria-label="Open profile menu"
                 >
                   <Avatar className="h-8 w-8">
                     <AvatarImage src={user.image} />
@@ -141,7 +233,11 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 </Button>
               </DropdownMenuTrigger>
 
-              <DropdownMenuContent className="w-56" align="end" forceMount>
+              <DropdownMenuContent
+                className="w-56"
+                align="end"
+                forceMount
+              >
                 {user?.channelname ? (
                   <DropdownMenuItem asChild>
                     <Link href={`/channel/${user?._id}`}>
