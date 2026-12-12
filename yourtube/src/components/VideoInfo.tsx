@@ -259,6 +259,49 @@ const VideoInfo = ({ video }: any) => {
     }
   };
 
+  // Share video using the public deployed URL
+  const handleShare = async () => {
+    if (!video?._id) {
+      alert("Video link is unavailable.");
+      return;
+    }
+
+    const videoTitle = video?.videotitle || "YourTube video";
+
+    const videoUrl =
+      `https://yourtube-tawny.vercel.app/watch/${video._id}`;
+
+    // Include the URL directly in the text so messaging apps
+    // such as WhatsApp can recognize it as a clickable link.
+    const shareText =
+      `Watch "${videoTitle}" on YourTube!\n${videoUrl}`;
+
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({
+          title: videoTitle,
+          text: shareText,
+        });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+
+      console.error("Native share error:", error);
+    }
+
+    // Desktop fallback: copy the complete message
+    try {
+      await navigator.clipboard.writeText(shareText);
+      alert("Share message copied successfully!");
+    } catch (error) {
+      console.error("Clipboard error:", error);
+      window.prompt("Copy this share message:", shareText);
+    }
+  };
+
   // Download video
   const handleDownload = async () => {
     if (!user) {
@@ -407,6 +450,7 @@ const VideoInfo = ({ video }: any) => {
             variant="ghost"
             size="sm"
             className="bg-gray-100 rounded-full"
+            onClick={handleShare}
           >
             <Share className="w-5 h-5 mr-2" />
             Share
