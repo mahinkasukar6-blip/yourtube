@@ -1,9 +1,13 @@
+
 import { v2 as cloudinary } from "cloudinary";
 import subscriptionPlans from "../config/subscriptionPlans.js";
 import path from "path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import fs from "fs";
 import video from "../Modals/video.js";
 import DownloadHistory from "../Modals/DownloadHistory.js";
+
 // Configure Cloudinary
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -73,10 +77,10 @@ export const uploadvideo = async (req, res) => {
   }
 };
 
-
 // ==========================================
 // GET ALL VIDEOS WITH UPLOADER DETAILS
 // ==========================================
+
 export const getallvideo = async (req, res) => {
   try {
     console.log("Fetching all videos...");
@@ -101,18 +105,16 @@ export const getallvideo = async (req, res) => {
 // ==========================================
 // DOWNLOAD VIDEO
 // ==========================================
+
 export const downloadvideo = async (req, res) => {
+  let downloadRecord = null;
+  let downloadStream = null;
+
   try {
     const { id } = req.params;
-
     const currentUser = req.authUser;
 
-    console.log("DOWNLOAD USER:", {
-      id: currentUser?._id,
-      plan: currentUser?.subscriptionPlan,
-      downloadsUsed: currentUser?.downloadsUsed,
-      resetAt: currentUser?.downloadsResetAt,
-    });
+    console.log("DOWNLOAD REQUEST:", id);
 
     if (!currentUser) {
       return res.status(401).json({
@@ -132,7 +134,7 @@ export const downloadvideo = async (req, res) => {
     if (
       currentUser.subscriptionPlan !== "Free" &&
       currentUser.subscriptionExpiresAt &&
-      currentUser.subscriptionExpiresAt <= new Date()
+      new Date(currentUser.subscriptionExpiresAt) <= new Date()
     ) {
       currentUser.subscriptionPlan = "Free";
       currentUser.subscriptionExpiresAt = null;
@@ -145,20 +147,22 @@ export const downloadvideo = async (req, res) => {
     const resetPeriod = 30 * 24 * 60 * 60 * 1000;
     const resetDate = new Date(currentUser.downloadsResetAt);
 
-    if (isNaN(resetDate.getTime())) {
-      currentUser.downloadsUsed = 0;
-      currentUser.downloadsResetAt = now;
-    } else if (now - resetDate >= resetPeriod) {
+    if (
+      !currentUser.downloadsResetAt ||
+      Number.isNaN(resetDate.getTime()) ||
+      now - resetDate >= resetPeriod
+    ) {
       currentUser.downloadsUsed = 0;
       currentUser.downloadsResetAt = now;
     }
 
-    // Get plan download limit
+    const downloadsUsed = Number(currentUser.downloadsUsed || 0);
+
     const plan =
       subscriptionPlans[currentUser.subscriptionPlan] ||
       subscriptionPlans.Free;
 
-    if (currentUser.downloadsUsed >= plan.downloadLimit) {
+    if (downloadsUsed >= plan.downloadLimit) {
       await currentUser.save();
 
       return res.status(403).json({
@@ -167,24 +171,91 @@ export const downloadvideo = async (req, res) => {
       });
     }
 
-    // Find video file
-    const filePath = path.resolve(
-  process.env.UPLOAD_DIR || path.resolve(process.cwd(), "uploads"),
-  path.basename(currentVideo.filepath)
-);
+    // Read the stored video location
+    const storedPath = String(currentVideo.filepath || "").trim();
 
-    if (!fs.existsSync(filePath)) {
+    if (!storedPath) {
       return res.status(404).json({
-        message: "Video file not found on server",
+        message: "Video storage path is missing",
       });
     }
 
-    // Update download count
-    currentUser.downloadsUsed += 1;
-    await currentUser.save();
+    let contentLength = null;
+    let contentType = currentVideo.filetype || "video/mp4";
 
-    // Save download history
-    const downloadRecord = await DownloadHistory.create({
+    // ==========================================
+    // CLOUDINARY DOWNLOAD
+    // ==========================================
+
+    if (/^https?:\/\//i.test(storedPath)) {
+      let cloudinaryUrl;
+
+      try {
+        cloudinaryUrl = new URL(storedPath);
+      } catch {
+        return res.status(400).json({
+          message: "Invalid video storage URL",
+        });
+      }
+
+      if (cloudinaryUrl.hostname !== "res.cloudinary.com") {
+        return res.status(400).json({
+          message: "Invalid Cloudinary video URL",
+        });
+      }
+
+      console.log("FETCHING CLOUDINARY VIDEO:", storedPath);
+
+      const upstream = await fetch(storedPath, {
+        redirect: "follow",
+      });
+
+      if (!upstream.ok || !upstream.body) {
+        console.error(
+          "CLOUDINARY DOWNLOAD ERROR:",
+          upstream.status,
+          upstream.statusText
+        );
+
+        return res.status(502).json({
+          message: `Cloudinary download failed (${upstream.status})`,
+        });
+      }
+
+      downloadStream = Readable.fromWeb(upstream.body);
+
+      contentLength = upstream.headers.get("content-length");
+
+      contentType =
+        upstream.headers.get("content-type") ||
+        contentType;
+    } else {
+      // ==========================================
+      // LOCAL FILE DOWNLOAD FALLBACK
+      // ==========================================
+
+      const normalizedPath = storedPath.replace(/\\/g, "/");
+
+      const filePath = path.resolve(
+        process.env.UPLOAD_DIR || path.resolve(process.cwd(), "uploads"),
+        path.basename(normalizedPath)
+      );
+
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({
+          message: "Local video file not found",
+        });
+      }
+
+      downloadStream = fs.createReadStream(filePath);
+      contentLength = fs.statSync(filePath).size;
+    }
+
+    // ==========================================
+    // SAVE DOWNLOAD HISTORY
+    // ==========================================
+
+    downloadRecord = await DownloadHistory.create({
       userId: currentUser._id,
       videoId: currentVideo._id,
       videoTitle: currentVideo.videotitle,
@@ -195,42 +266,75 @@ export const downloadvideo = async (req, res) => {
       status: "initiated",
     });
 
-    // Send video and track completion
-    return res.download(
-      filePath,
-      currentVideo.filename,
-      async (err) => {
-        try {
-          await DownloadHistory.findByIdAndUpdate(
-            downloadRecord._id,
-            {
-              status: err ? "failed" : "completed",
-            }
-          );
-        } catch (historyError) {
-          console.error(
-            "Download history update error:",
-            historyError
-          );
-        }
+    // Prepare download filename
+    const downloadFilename = String(
+      currentVideo.filename || "video.mp4"
+    ).replace(/[\\/\r\n"]/g, "_");
 
-        if (err) {
-          console.error("File download error:", err.message);
-        }
+    res.attachment(downloadFilename);
+    res.setHeader("Content-Type", contentType);
+
+    if (
+      contentLength &&
+      /^\d+$/.test(String(contentLength))
+    ) {
+      res.setHeader("Content-Length", String(contentLength));
+    }
+
+    // ==========================================
+    // STREAM VIDEO TO BROWSER
+    // ==========================================
+
+    await pipeline(downloadStream, res);
+
+    // Count download after successful streaming
+    currentUser.downloadsUsed =
+      Number(currentUser.downloadsUsed || 0) + 1;
+
+    await currentUser.save();
+
+    // Mark download history completed
+    await DownloadHistory.findByIdAndUpdate(
+      downloadRecord._id,
+      {
+        status: "completed",
       }
     );
-  } catch (error) {
-    console.error("Download error:", error);
 
-    return res.status(500).json({
-      message: "Download failed",
-    });
+    console.log("DOWNLOAD COMPLETED:", currentVideo._id);
+
+  } catch (error) {
+    console.error("DOWNLOAD ERROR:", error);
+
+    if (downloadRecord) {
+      try {
+        await DownloadHistory.findByIdAndUpdate(
+          downloadRecord._id,
+          {
+            status: "failed",
+          }
+        );
+      } catch (historyError) {
+        console.error("Download history update error:", historyError);
+      }
+    }
+
+    if (!res.headersSent) {
+      return res.status(500).json({
+        message: "Download failed",
+      });
+    }
+
+    if (!res.destroyed) {
+      res.destroy(error);
+    }
   }
 };
 
 // ==========================================
 // GET DOWNLOAD HISTORY
 // ==========================================
+
 export const getdownloadhistory = async (req, res) => {
   try {
     const history = await DownloadHistory.find({
