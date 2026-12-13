@@ -561,7 +561,7 @@ export default function VideoPlayer({
 
       {/* Custom controls */}
       <div
-        className="absolute bottom-0 left-0 right-0 z-20 px-3 pb-3 pt-12 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
+        className="absolute bottom-0 left-0 right-0 z-20 px-2 sm:px-3 pb-2 sm:pb-3 pt-10 sm:pt-12 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
         style={{
           background: "linear-gradient(transparent, rgba(15,10,20,0.95))",
         }}
@@ -581,7 +581,7 @@ export default function VideoPlayer({
         />
 
         {/* Control buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             onClick={togglePlay}
             className="text-xl font-bold hover:scale-110 transition-transform"
@@ -616,7 +616,7 @@ export default function VideoPlayer({
             {formatTime(currentTime)} / {formatTime(duration)}
           </span>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
             {/* Mute */}
             <button
               onClick={toggleMute}
@@ -635,7 +635,7 @@ export default function VideoPlayer({
               step={0.05}
               value={muted ? 0 : volume}
               onChange={(e) => handleVolume(Number(e.target.value))}
-              className="w-16 accent-[#D47545]"
+              className="w-12 sm:w-16 accent-[#D47545]"
               style={{ accentColor: currentTheme.border }}
               aria-label="Volume"
             />
