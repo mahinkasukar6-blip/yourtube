@@ -3,7 +3,8 @@ import express from "express";
 import mongoose from "mongoose";
 import subscriptionPlans from "../config/subscriptionPlans.js";
 import users from "../Modals/Auth.js";
-import verifyFirebaseToken from "../middleware/verifyFirebaseToken.js";
+import verifyYourTubeSession from "../middleware/verifyYourTubeSession.js";
+import Notification from "../Modals/Notification.js";
 
 const router = express.Router();
 
@@ -15,7 +16,7 @@ router.get("/plans", (req, res) => {
 // Subscribe to a channel
 router.post(
   "/subscribe/:channelId",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   async (req, res) => {
     try {
       const { channelId } = req.params;
@@ -43,6 +44,11 @@ router.post(
       }
 
       const channel = await users.findById(channelId);
+      const wasAlreadySubscribed = (
+  req.authUser.subscribedChannels || []
+).some(
+  (id) => id.toString() === channelId.toString()
+);
 
       if (!channel) {
         return res.status(404).json({
@@ -65,6 +71,18 @@ router.post(
           message: "Logged-in user not found",
         });
       }
+      if (!wasAlreadySubscribed) {
+  try {
+    await Notification.create({
+      recipient: channel._id,
+      actor: userId,
+      type: "subscribe",
+      message: `${req.authUser.name || "Someone"} subscribed to your channel`,
+    });
+  } catch (notificationError) {
+    console.error("Subscription notification error:", notificationError);
+  }
+}
 
       return res.status(200).json({
         message: "Subscribed successfully",
@@ -84,7 +102,7 @@ router.post(
 // Unsubscribe from a channel
 router.delete(
   "/unsubscribe/:channelId",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   async (req, res) => {
     try {
       const { channelId } = req.params;
@@ -125,7 +143,7 @@ router.delete(
 // Check subscription status
 router.get(
   "/status/:channelId",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   async (req, res) => {
     try {
       const { channelId } = req.params;
@@ -161,7 +179,7 @@ router.get(
   }
 );
 // Get all subscribed channels and their videos
-router.get("/my-channels", verifyFirebaseToken, async (req, res) => {
+router.get("/my-channels", verifyYourTubeSession, async (req, res) => {
   try {
     const userId = req.authUser?._id;
 

@@ -7,13 +7,13 @@ import {
   getdownloadhistory,
 } from "../controllers/video.js";
 import upload from "../filehelper/filehelper.js";
-import verifyFirebaseToken from "../middleware/verifyFirebaseToken.js";
+import verifyYourTubeSession from "../middleware/verifyYourTubeSession.js";
 
 const routes = express.Router();
 
 routes.post(
   "/upload",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   upload.single("file"),
   uploadvideo
 );
@@ -22,14 +22,14 @@ routes.get("/getall", getallvideo);
 
 routes.get(
   "/download/:id",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   downloadvideo
 );
 
 // Get logged-in user's download history
 routes.get(
   "/download-history",
-  verifyFirebaseToken,
+  verifyYourTubeSession,
   getdownloadhistory
 );
 

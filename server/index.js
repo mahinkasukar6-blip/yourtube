@@ -1,5 +1,7 @@
 
 import "dotenv/config";
+import notificationRoutes from "./routes/notification.js";
+
 
 import express from "express";
 import cors from "cors";
@@ -22,6 +24,8 @@ const { generateToken04 } = zegoAssistant;
 
 const app = express();
 
+app.set("trust proxy", 1);
+
 
 // Server configuration
 const PORT = process.env.PORT || 5000;
@@ -33,7 +37,7 @@ app.use(
     origin: true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-YourTube-Session"],
   })
 );
 
@@ -60,6 +64,7 @@ app.get("/", (req, res) => {
 });
 
 // Application routes
+
 app.use("/user", userroutes);
 app.use("/video", videoroutes);
 app.use("/payment", paymentroutes);
@@ -67,7 +72,7 @@ app.use("/like", likeroutes);
 app.use("/watch", watchlaterroutes);
 app.use("/history", historyrroutes);
 app.use("/comment", commentroutes);
-
+app.use("/notifications", notificationRoutes);
 // Zego token route
 app.get("/zego/token", (req, res) => {
   try {

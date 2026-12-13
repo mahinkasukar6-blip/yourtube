@@ -3,7 +3,7 @@ import express from "express";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import subscriptionPlans from "../config/subscriptionPlans.js";
-import verifyFirebaseToken from "../middleware/verifyFirebaseToken.js";
+import verifyYourTubeSession from "../middleware/verifyYourTubeSession.js";
 import users from "../Modals/Auth.js";
 
 const router = express.Router();
@@ -16,7 +16,7 @@ const razorpay = new Razorpay({
 // ==========================================
 // 1. CREATE PAYMENT ORDER
 // ==========================================
-router.post("/create-order", verifyFirebaseToken, async (req, res) => {
+router.post("/create-order", verifyYourTubeSession, async (req, res) => {
   try {
     const { planName } = req.body;
     const plan = subscriptionPlans[planName];
@@ -48,7 +48,7 @@ router.post("/create-order", verifyFirebaseToken, async (req, res) => {
 // ==========================================
 // 2. DEBUG CURRENT USER (NO PAYMENT REQUIRED)
 // ==========================================
-router.get("/debug-user", verifyFirebaseToken, async (req, res) => {
+router.get("/debug-user", verifyYourTubeSession, async (req, res) => {
   try {
     const user = await users.findById(req.authUser._id);
 
@@ -75,7 +75,7 @@ router.get("/debug-user", verifyFirebaseToken, async (req, res) => {
 // ==========================================
 // 3. VERIFY PAYMENT
 // ==========================================
-router.post("/verify", verifyFirebaseToken, async (req, res) => {
+router.post("/verify", verifyYourTubeSession, async (req, res) => {
   try {
     const {
       razorpay_order_id,
@@ -224,7 +224,7 @@ export default router;
 // ==========================================
 // 3. GET CURRENT USER SUBSCRIPTION
 // ==========================================
-router.get("/my-subscription", verifyFirebaseToken, async (req, res) => {
+router.get("/my-subscription", verifyYourTubeSession, async (req, res) => {
   try {
     const user = await users.findById(req.authUser._id).select(
       "subscriptionPlan downloadsUsed downloadsResetAt subscriptionExpiresAt"
