@@ -60,13 +60,7 @@ const verifyYourTubeSession = async (req, res, next) => {
       });
     }
 
-    if (trustedDevice.ipAddress !== (req.ip || "unknown")) {
-      return res.status(401).json({
-        code: "IP_CHANGED_REAUTH",
-        message: "Your network changed. Please verify your device again.",
-      });
-    }
-
+    trustedDevice.ipAddress = req.ip || "unknown";
     trustedDevice.lastUsedAt = now;
     await user.save();
 

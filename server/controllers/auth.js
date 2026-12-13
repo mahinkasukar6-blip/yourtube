@@ -134,13 +134,13 @@ export const login = async (req, res) => {
     const trustedDevice = trustedDevices.find(
       (device) =>
         device.deviceHash === deviceHash &&
-        device.expiresAt > now &&
-        device.ipAddress === ipAddress
+        device.expiresAt > now
     );
 
     if (trustedDevice) {
       trustedDevice.lastUsedAt = now;
       trustedDevice.userAgent = userAgent;
+      trustedDevice.ipAddress = ipAddress;
 
       await user.save();
 
