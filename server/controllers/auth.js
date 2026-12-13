@@ -66,6 +66,10 @@ export const login = async (req, res) => {
 
   try {
     console.log("===== LOGIN ROUTE HIT =====");
+    console.log("OTP SECRET CHECK:", {
+  present: Boolean(process.env.OTP_JWT_SECRET),
+  length: process.env.OTP_JWT_SECRET?.length || 0,
+});
 
     if (!process.env.OTP_JWT_SECRET) {
       throw new Error("OTP_JWT_SECRET is not configured");
