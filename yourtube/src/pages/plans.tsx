@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
+import axiosInstance from "@/lib/axiosinstance";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
@@ -33,30 +35,24 @@ const Plans = () => {
       }
 
       try {
-        const token = await user.getIdToken();
+        await user.getIdToken();
 
-        const response = await fetch(
-          `${API_BASE}/payment/my-subscription`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
+        const response = await axiosInstance.get(
+          "/payment/my-subscription"
         );
 
-        const data = await response.json();
+        const data = response.data;
 
         console.log("BACKEND USER CHECK:", data);
-
-        if (!response.ok) {
-          throw new Error(data.message || "Could not load subscription");
-        }
 
         if (data.subscriptionPlan) {
           setCurrentPlan(data.subscriptionPlan);
         }
-      } catch (error) {
-        console.error("Subscription loading failed:", error);
+      } catch (error: any) {
+        console.error(
+          "Subscription loading failed:",
+          error.response?.data || error
+        );
       } finally {
         setLoadingSubscription(false);
       }
@@ -69,11 +65,15 @@ const Plans = () => {
   useEffect(() => {
     fetch(`${API_BASE}/subscription/plans`)
       .then((res) => {
-        if (!res.ok) throw new Error("Could not load plans");
+        if (!res.ok) {
+          throw new Error("Could not load plans");
+        }
         return res.json();
       })
       .then((data) => setPlans(data))
-      .catch((error) => console.error("Error loading plans:", error));
+      .catch((error) =>
+        console.error("Error loading plans:", error)
+      );
   }, []);
 
   const planOrder = ["Free", "Bronze", "Silver", "Gold"];
@@ -120,7 +120,9 @@ const Plans = () => {
         return;
       }
 
-      const idToken = await firebaseUser.getIdToken();
+      // Refresh Firebase authentication token.
+      // axiosInstance attaches the Firebase and session headers.
+      await firebaseUser.getIdToken();
 
       const loaded = await loadRazorpay();
 
@@ -130,23 +132,17 @@ const Plans = () => {
         return;
       }
 
-      const response = await fetch(
-        `${API_BASE}/payment/create-order`,
+      // Create Razorpay order using authenticated Axios instance.
+      const response = await axiosInstance.post(
+        "/payment/create-order",
         {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ planName: name }),
+          planName: name,
         }
       );
 
-      const data = await response.json();
+      const data = response.data;
 
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to create payment order");
-      }
+      console.log("CREATE ORDER RESPONSE:", data);
 
       const options = {
         key: data.key,
@@ -161,37 +157,34 @@ const Plans = () => {
             const currentUser = auth.currentUser;
 
             if (!currentUser) {
-              throw new Error("Please log in again to verify your payment.");
+              throw new Error(
+                "Please log in again to verify your payment."
+              );
             }
 
-            const freshToken = await currentUser.getIdToken();
+            // Refresh Firebase token before verification.
+            await currentUser.getIdToken();
 
-            const verifyResponse = await fetch(
-              `${API_BASE}/payment/verify`,
+            // Verify Razorpay payment using authenticated Axios instance.
+            const verifyResponse = await axiosInstance.post(
+              "/payment/verify",
               {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${freshToken}`,
-                },
-                body: JSON.stringify({
-                  razorpay_order_id: paymentResponse.razorpay_order_id,
-                  razorpay_payment_id: paymentResponse.razorpay_payment_id,
-                  razorpay_signature: paymentResponse.razorpay_signature,
-                  planName: name,
-                }),
+                razorpay_order_id:
+                  paymentResponse.razorpay_order_id,
+                razorpay_payment_id:
+                  paymentResponse.razorpay_payment_id,
+                razorpay_signature:
+                  paymentResponse.razorpay_signature,
+                planName: name,
               }
             );
 
-            const verifyData = await verifyResponse.json();
+            const verifyData = verifyResponse.data;
 
-            console.log("PAYMENT VERIFICATION RESPONSE:", verifyData);
-
-            if (!verifyResponse.ok) {
-              throw new Error(
-                verifyData.message || "Payment verification failed"
-              );
-            }
+            console.log(
+              "PAYMENT VERIFICATION RESPONSE:",
+              verifyData
+            );
 
             console.log("ACTIVATED USER:", verifyData.user);
 
@@ -201,9 +194,14 @@ const Plans = () => {
               `Payment verified successfully! Your ${name} plan is now activated.`
             );
           } catch (error: any) {
-            console.error("Payment verification error:", error);
+            console.error(
+              "Payment verification error:",
+              error.response?.data || error
+            );
+
             alert(
-              error.message ||
+              error.response?.data?.message ||
+                error.message ||
                 "Payment received, but verification failed. Please contact support."
             );
           } finally {
@@ -232,8 +230,17 @@ const Plans = () => {
 
       razorpay.open();
     } catch (error: any) {
-      console.error("Payment error:", error);
-      alert(error.message || "Something went wrong.");
+      console.error(
+        "Payment error:",
+        error.response?.data || error
+      );
+
+      alert(
+        error.response?.data?.message ||
+          error.message ||
+          "Something went wrong."
+      );
+
       setLoadingPlan("");
     }
   };
@@ -276,7 +283,8 @@ const Plans = () => {
             if (!plan) return null;
 
             const isCurrent = currentPlan === name;
-            const featured = isCurrent || (!currentPlan && name === "Silver");
+            const featured =
+              isCurrent || (!currentPlan && name === "Silver");
 
             return (
               <div
@@ -289,11 +297,15 @@ const Plans = () => {
               >
                 {featured && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-white text-[#FF0033] text-xs font-bold px-5 py-2 rounded-full shadow-md whitespace-nowrap">
-                    {isCurrent ? "YOUR CURRENT PLAN" : "MOST POPULAR"}
+                    {isCurrent
+                      ? "YOUR CURRENT PLAN"
+                      : "MOST POPULAR"}
                   </div>
                 )}
 
-                <h2 className="text-2xl font-extrabold mb-2">{name}</h2>
+                <h2 className="text-2xl font-extrabold mb-2">
+                  {name}
+                </h2>
 
                 <p
                   className={`text-sm min-h-10 ${
@@ -319,17 +331,23 @@ const Plans = () => {
 
                 <div
                   className={`border-t pt-6 space-y-5 text-sm ${
-                    featured ? "border-red-300" : "border-gray-200"
+                    featured
+                      ? "border-red-300"
+                      : "border-gray-200"
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-lg">✓</span>
-                    <span>{plan.downloadLimit} video downloads</span>
+                    <span>
+                      {plan.downloadLimit} video downloads
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-lg">✓</span>
-                    <span>{plan.durationDays} days validity</span>
+                    <span>
+                      {plan.durationDays} days validity
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-3">

@@ -29,13 +29,13 @@ export default function App({ Component, pageProps }: AppProps) {
 
         <Toaster />
 
-        <div className="flex min-w-0">
+        <div className="flex w-full min-w-0">
           <Sidebar
             isOpen={sidebarOpen}
             onClose={() => setSidebarOpen(false)}
           />
 
-          <main className="flex-1 min-w-0 w-full">
+          <main className="min-w-0 flex-1">
             <Component {...pageProps} />
           </main>
         </div>

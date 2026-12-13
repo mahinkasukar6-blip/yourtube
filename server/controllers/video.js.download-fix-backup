@@ -1,0 +1,182 @@
+
+export const downloadvideo = async (req, res) => {
+  let downloadRecord = null;
+  let fileStream = null;
+
+  try {
+    const { id } = req.params;
+    const currentUser = req.authUser;
+
+    console.log("DOWNLOAD REQUEST:", id);
+
+    if (!currentUser) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    const currentVideo = await video.findById(id);
+
+    if (!currentVideo) {
+      return res.status(404).json({
+        message: "Video not found in database",
+      });
+    }
+
+    // Normalize stored filepath
+    const storedPath = String(currentVideo.filepath || "").trim();
+
+    console.log("DOWNLOAD VIDEO:", {
+      title: currentVideo.videotitle,
+      filepath: storedPath,
+      isCloudinary: /^https?:\/\//i.test(storedPath),
+    });
+
+    if (!storedPath) {
+      return res.status(404).json({
+        message: "Video filepath is missing",
+      });
+    }
+
+    // Subscription expiry
+    if (
+      currentUser.subscriptionPlan !== "Free" &&
+      currentUser.subscriptionExpiresAt &&
+      new Date(currentUser.subscriptionExpiresAt) <= new Date()
+    ) {
+      currentUser.subscriptionPlan = "Free";
+      currentUser.subscriptionExpiresAt = null;
+      currentUser.downloadsUsed = 0;
+      currentUser.downloadsResetAt = new Date();
+    }
+
+    // Reset download quota every 30 days
+    const now = new Date();
+    const resetPeriod = 30 * 24 * 60 * 60 * 1000;
+    const resetDate = new Date(currentUser.downloadsResetAt);
+
+    if (
+      isNaN(resetDate.getTime()) ||
+      now - resetDate >= resetPeriod
+    ) {
+      currentUser.downloadsUsed = 0;
+      currentUser.downloadsResetAt = now;
+    }
+
+    const plan =
+      subscriptionPlans[currentUser.subscriptionPlan] ||
+      subscriptionPlans.Free;
+
+    if (currentUser.downloadsUsed >= plan.downloadLimit) {
+      await currentUser.save();
+
+      return res.status(403).json({
+        message: "Your download limit has been reached. Please upgrade your plan.",
+      });
+    }
+
+    // CLOUDINARY VIDEO
+    if (/^https?:\/\//i.test(storedPath)) {
+      const cloudinaryUrl = new URL(storedPath);
+
+      if (cloudinaryUrl.hostname !== "res.cloudinary.com") {
+        return res.status(400).json({
+          message: "Invalid Cloudinary URL",
+        });
+      }
+
+      console.log("FETCHING CLOUDINARY VIDEO:", cloudinaryUrl.pathname);
+
+      const upstream = await fetch(storedPath);
+
+      if (!upstream.ok || !upstream.body) {
+        console.error("CLOUDINARY FETCH ERROR:", upstream.status);
+
+        return res.status(502).json({
+          message: "Cloudinary video could not be downloaded",
+        });
+      }
+
+      fileStream = Readable.fromWeb(upstream.body);
+
+      const length = upstream.headers.get("content-length");
+
+      if (length) {
+        res.setHeader("Content-Length", length);
+      }
+    } else {
+      // LOCAL VIDEO FALLBACK
+      const filePath = path.resolve(
+        process.env.UPLOAD_DIR || path.resolve(process.cwd(), "uploads"),
+        path.basename(storedPath)
+      );
+
+      console.log("LOCAL VIDEO PATH:", filePath);
+
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({
+          message: "Local video file not found",
+        });
+      }
+
+      fileStream = fs.createReadStream(filePath);
+
+      res.setHeader(
+        "Content-Length",
+        fs.statSync(filePath).size
+      );
+    }
+
+    // Save download history
+    downloadRecord = await DownloadHistory.create({
+      userId: currentUser._id,
+      videoId: currentVideo._id,
+      videoTitle: currentVideo.videotitle,
+      subscriptionPlan: currentUser.subscriptionPlan,
+      fileSize: currentVideo.filesize || 0,
+      ipAddress: req.ip,
+      userAgent: req.headers["user-agent"] || "",
+      status: "initiated",
+    });
+
+    // Send downloadable file
+    res.attachment(currentVideo.filename || "video.mp4");
+
+    res.setHeader(
+      "Content-Type",
+      currentVideo.filetype || "video/mp4"
+    );
+
+    await pipeline(fileStream, res);
+
+    // Count successful download
+    currentUser.downloadsUsed += 1;
+    await currentUser.save();
+
+    await DownloadHistory.findByIdAndUpdate(downloadRecord._id, {
+      status: "completed",
+    });
+
+    console.log("DOWNLOAD COMPLETED:", currentVideo.videotitle);
+
+  } catch (error) {
+    console.error("DOWNLOAD ERROR:", error);
+
+    if (downloadRecord) {
+      await DownloadHistory.findByIdAndUpdate(downloadRecord._id, {
+        status: "failed",
+      }).catch(console.error);
+    }
+
+    if (!res.headersSent) {
+      return res.status(500).json({
+        message: "Download failed",
+        error: error.message,
+      });
+    }
+
+    if (!res.writableEnded) {
+      res.destroy(error);
+    }
+  }
+};
