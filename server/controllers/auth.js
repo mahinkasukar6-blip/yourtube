@@ -180,6 +180,7 @@ export const login = async (req, res) => {
       maskedEmail: email.replace(/^(.{2}).*(@.*)$/, "$1***$2"),
       message: "Verification code sent to your email",
     });
+
   } catch (error) {
     console.error("LOGIN FAILED AT:", stage);
     console.error("LOGIN FULL ERROR:", error);
@@ -195,19 +196,16 @@ export const login = async (req, res) => {
     const statusCode = error.statusCode || 500;
 
     return res.status(statusCode).json({
-  message:
-    statusCode === 401 || statusCode === 403
-      ? error.message
-      : "Unable to complete sign-in. Please try again.",
+      message:
+        statusCode === 401 || statusCode === 403
+          ? error.message
+          : "Unable to complete sign-in. Please try again.",
 
-  ...(process.env.NODE_ENV !== "production" && {
-    debug: {
-      stage,
-      error: error.message,
-      code: error.code || null,
-    },
-  }),
-});
+      debug: {
+        stage,
+        code: error.code || null,
+      },
+    });
   }
 };
 
@@ -324,6 +322,7 @@ export const verifyOtp = async (req, res) => {
       result: user,
       sessionToken: issueSession(user, deviceHash),
     });
+
   } catch (error) {
     console.error("OTP verification error:", error);
 
