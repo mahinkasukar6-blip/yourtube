@@ -370,8 +370,8 @@ const VideoInfo = ({ video }: any) => {
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">{video.videotitle}</h1>
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 flex-wrap">
           <Avatar className="w-10 h-10">
             <AvatarFallback>
               {video.videochanel?.[0]}
@@ -401,7 +401,7 @@ const VideoInfo = ({ video }: any) => {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="flex items-center bg-gray-100 rounded-full">
             <Button
               variant="ghost"
