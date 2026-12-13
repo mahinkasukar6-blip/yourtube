@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
+const API_BASE =
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
 type Plan = {
   price: number;
@@ -34,7 +36,7 @@ const Plans = () => {
         const token = await user.getIdToken();
 
         const response = await fetch(
-          "http://localhost:5000/payment/my-subscription",
+          `${API_BASE}/payment/my-subscription`,
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -65,7 +67,7 @@ const Plans = () => {
 
   // Load available plans
   useEffect(() => {
-    fetch("http://localhost:5000/subscription/plans")
+    fetch(`${API_BASE}/subscription/plans`)
       .then((res) => {
         if (!res.ok) throw new Error("Could not load plans");
         return res.json();
@@ -129,7 +131,7 @@ const Plans = () => {
       }
 
       const response = await fetch(
-        "http://localhost:5000/payment/create-order",
+        `${API_BASE}/payment/create-order`,
         {
           method: "POST",
           headers: {
@@ -165,7 +167,7 @@ const Plans = () => {
             const freshToken = await currentUser.getIdToken();
 
             const verifyResponse = await fetch(
-              "http://localhost:5000/payment/verify",
+              `${API_BASE}/payment/verify`,
               {
                 method: "POST",
                 headers: {
