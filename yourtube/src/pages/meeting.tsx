@@ -2,6 +2,8 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
 export default function MeetingPage() {
   const meetingRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -31,7 +33,7 @@ export default function MeetingPage() {
         if (!isMounted || !meetingRef.current) return;
 
         const response = await fetch(
-          `http://localhost:5000/zego/token?userID=${encodeURIComponent(
+          `${API_BASE}/zego/token?userID=${encodeURIComponent(
             userID
           )}&roomID=${encodeURIComponent(roomID)}`
         );
