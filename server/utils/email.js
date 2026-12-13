@@ -1,28 +1,38 @@
-
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 export const sendLoginOtp = async (email, otp) => {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error("RESEND_API_KEY is not configured");
+  const apiKey = process.env.BREVO_API_KEY;
+
+  if (!apiKey) {
+    throw new Error("BREVO_API_KEY is not configured");
   }
 
-  const { data, error } = await resend.emails.send({
-    from: "YourTube <onboarding@resend.dev>",
-    to: email,
-    subject: "Your YourTube verification code",
-    text: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
-    html: `<h2>YourTube verification</h2>
-      <p>Your verification code is:</p>
-      <h1>${otp}</h1>
-      <p>This code expires in 10 minutes.</p>`,
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "accept": "application/json",
+      "api-key": apiKey,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      sender: {
+        name: "YourTube",
+        email: "mahinkasukar6@gmail.com",
+      },
+      to: [{ email }],
+      subject: "Your YourTube verification code",
+      textContent: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
+      htmlContent: `<h2>YourTube verification</h2>
+        <p>Your verification code is:</p>
+        <h1>${otp}</h1>
+        <p>This code expires in 10 minutes.</p>`,
+    }),
   });
 
-  if (error) {
-    console.error("RESEND EMAIL ERROR:", error);
-    throw new Error(error.message || "OTP email delivery failed");
+  const result = await response.json();
+
+  if (!response.ok) {
+    console.error("BREVO EMAIL ERROR:", result);
+    throw new Error(result.message || "OTP email delivery failed");
   }
 
-  console.log("OTP EMAIL SENT:", data?.id);
+  console.log("BREVO OTP EMAIL SENT:", result.messageId);
 };
