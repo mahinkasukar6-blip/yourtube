@@ -251,15 +251,8 @@ export const verifyOtp = async (req, res) => {
       });
     }
 
-    if (challenge.ipAddress !== (req.ip || "unknown")) {
-      await OtpChallenge.findByIdAndDelete(challengeId);
-
-      return res.status(409).json({
-        code: "IP_CHANGED_RESTART_LOGIN",
-        message: "Your network changed. Please request a new verification code.",
-      });
-    }
-
+    // Do not reject OTP verification when the client IP changes.
+// Firebase UID, device hash, OTP hash and expiry are still validated.
     if (challenge.attempts >= 5) {
       await OtpChallenge.findByIdAndDelete(challengeId);
 
