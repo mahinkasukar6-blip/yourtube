@@ -1,47 +1,34 @@
-
-import crypto from "crypto";
+import nodemailer from "nodemailer";
 
 export const sendLoginOtp = async (email, otp) => {
-  const apiKey = process.env.MAILJET_API_KEY;
-  const secretKey = process.env.MAILJET_SECRET_KEY;
+  const emailUser = process.env.EMAIL_USER;
+  const appPassword = process.env.EMAIL_APP_PASSWORD;
 
-  if (!apiKey || !secretKey) {
-    throw new Error("Mailjet credentials are not configured");
+  if (!emailUser || !appPassword) {
+    throw new Error("Gmail SMTP credentials are not configured");
   }
 
-  const response = await fetch(
-    "https://api.mailjet.com/v3.1/send",
-    {
-      method: "POST",
-      headers: {
-        Authorization:
-          "Basic " +
-          Buffer.from(`${apiKey}:${secretKey}`).toString("base64"),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        Messages: [
-          {
-            From: {
-              Email: "mahinkasukar6@gmail.com",
-              Name: "YourTube",
-            },
-            To: [{ Email: email }],
-            Subject: "Your YourTube verification code",
-            TextPart: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
-            HTMLPart: `<h2>YourTube verification</h2><p>Your verification code is:</p><h1>${otp}</h1><p>This code expires in 10 minutes.</p>`,
-          },
-        ],
-      }),
-    }
-  );
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: emailUser,
+      pass: appPassword,
+    },
+  });
 
-  const result = await response.json();
+  await transporter.sendMail({
+    from: `"YourTube" <${emailUser}>`,
+    to: email,
+    subject: "Your YourTube verification code",
+    text: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
+    html: `
+      <h2>YourTube verification</h2>
+      <p>Your verification code is:</p>
+      <h1>${otp}</h1>
+      <p>This code expires in 10 minutes.</p>
+      <p>If you did not request this code, ignore this email.</p>
+    `,
+  });
 
-  if (!response.ok) {
-    console.error("MAILJET EMAIL ERROR:", result);
-    throw new Error("Mailjet OTP delivery failed");
-  }
-
-  console.log("MAILJET OTP EMAIL SENT");
+  console.log("GMAIL SMTP OTP EMAIL SENT");
 };
