@@ -1,38 +1,47 @@
-export const sendLoginOtp = async (email, otp) => {
-  const apiKey = process.env.BREVO_API_KEY;
 
-  if (!apiKey) {
-    throw new Error("BREVO_API_KEY is not configured");
+import crypto from "crypto";
+
+export const sendLoginOtp = async (email, otp) => {
+  const apiKey = process.env.MAILJET_API_KEY;
+  const secretKey = process.env.MAILJET_SECRET_KEY;
+
+  if (!apiKey || !secretKey) {
+    throw new Error("Mailjet credentials are not configured");
   }
 
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      "accept": "application/json",
-      "api-key": apiKey,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      sender: {
-        name: "YourTube",
-        email: "mahinkasukar6@gmail.com",
+  const response = await fetch(
+    "https://api.mailjet.com/v3.1/send",
+    {
+      method: "POST",
+      headers: {
+        Authorization:
+          "Basic " +
+          Buffer.from(`${apiKey}:${secretKey}`).toString("base64"),
+        "Content-Type": "application/json",
       },
-      to: [{ email }],
-      subject: "Your YourTube verification code",
-      textContent: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
-      htmlContent: `<h2>YourTube verification</h2>
-        <p>Your verification code is:</p>
-        <h1>${otp}</h1>
-        <p>This code expires in 10 minutes.</p>`,
-    }),
-  });
+      body: JSON.stringify({
+        Messages: [
+          {
+            From: {
+              Email: "mahinkasukar6@gmail.com",
+              Name: "YourTube",
+            },
+            To: [{ Email: email }],
+            Subject: "Your YourTube verification code",
+            TextPart: `Your YourTube verification code is ${otp}. It expires in 10 minutes. If you did not request this code, ignore this email.`,
+            HTMLPart: `<h2>YourTube verification</h2><p>Your verification code is:</p><h1>${otp}</h1><p>This code expires in 10 minutes.</p>`,
+          },
+        ],
+      }),
+    }
+  );
 
   const result = await response.json();
 
   if (!response.ok) {
-    console.error("BREVO EMAIL ERROR:", result);
-    throw new Error(result.message || "OTP email delivery failed");
+    console.error("MAILJET EMAIL ERROR:", result);
+    throw new Error("Mailjet OTP delivery failed");
   }
 
-  console.log("BREVO OTP EMAIL SENT:", result.messageId);
+  console.log("MAILJET OTP EMAIL SENT");
 };
