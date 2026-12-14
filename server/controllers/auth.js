@@ -52,6 +52,12 @@ const getOtpHash = (otp, challengeId) =>
     .createHmac("sha256", process.env.OTP_JWT_SECRET)
     .update(`${challengeId}:${otp}`)
     .digest("hex");
+    const getOtpSecretFingerprint = () =>
+  crypto
+    .createHash("sha256")
+    .update(process.env.OTP_JWT_SECRET || "")
+    .digest("hex")
+    .slice(0, 12);
 
 const issueSession = (user, deviceHash) =>
   jwt.sign(
@@ -171,6 +177,12 @@ export const login = async (req, res) => {
     );
 
     await challenge.save();
+    console.log("OTP GENERATION DIAGNOSTIC:", {
+  challengeId: challenge._id.toString(),
+  secretFingerprint: getOtpSecretFingerprint(),
+  otpHashLength: challenge.otpHash.length,
+  otpHashFormatValid: /^[a-f0-9]{64}$/i.test(challenge.otpHash),
+});
 
     stage = "OTP email delivery";
 
@@ -260,6 +272,14 @@ export const verifyOtp = async (req, res) => {
         message: "Too many incorrect attempts. Please sign in again.",
       });
     }
+    console.log("OTP VERIFICATION DIAGNOSTIC:", {
+  challengeId: challenge._id.toString(),
+  secretFingerprint: getOtpSecretFingerprint(),
+  otpHashLength: challenge.otpHash.length,
+  otpHashFormatValid: /^[a-f0-9]{64}$/i.test(challenge.otpHash),
+  attempts: challenge.attempts,
+});
+
 
     const submittedHash = getOtpHash(otp, challengeId);
     const expectedHash = Buffer.from(challenge.otpHash, "hex");
